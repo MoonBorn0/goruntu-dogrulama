@@ -19,7 +19,7 @@ def _to_loaded(arr_rgb: np.ndarray, name: str = "test.png"):
     return load_image(buf.getvalue(), name)
 
 
-def _make_textured_scene(width: int = 520, height: int = 380, seed: int = 42) -> np.ndarray:
+def _make_textured_scene(width: int = 520, height: int = 380, seed: int = 42, shapes: int = 90) -> np.ndarray:
     """Doğal dokulu, tekrar etmeyen benzersiz bölgeler içeren test sahnesi üretir."""
     rng = np.random.default_rng(seed)
     yy, xx = np.mgrid[0:height, 0:width]
@@ -29,7 +29,7 @@ def _make_textured_scene(width: int = 520, height: int = 380, seed: int = 42) ->
     base[:, :, 2] = 90 + 80 * ((width - xx) / width) + 20 * np.sin((xx - yy) / 17.0)
 
     # Farklı konumlara benzersiz yüksek kontrastlı geometrik detaylar ekle
-    for _ in range(90):
+    for _ in range(shapes):
         cx = int(rng.integers(15, width - 15))
         cy = int(rng.integers(15, height - 15))
         rx = int(rng.integers(6, 22))
@@ -101,11 +101,43 @@ def test_tiny_and_uniform_images_do_not_crash():
 
 
 def test_large_image_preserves_overlay_dimensions():
-    scene = _make_textured_scene(width=1300, height=850, seed=99)
-    scene[480:660, 820:1000] = scene[80:260, 120:300]
+    scene = _make_textured_scene(width=1300, height=850, seed=99, shapes=320)
+    scene[480:680, 820:1020] = scene[80:280, 120:320]
     img = _to_loaded(scene, "large_forged.png")
 
     res = analyze(img)
     assert res.details["suphe_tespit_eden_algoritmalar"]
     assert res.overlay is not None
     assert res.overlay.shape == (850, 1300, 3)
+
+
+def test_striped_background_does_not_false_positive():
+    """Yatay çizgili arka plan (ör. sabıka duvarı / jaluzi) kopyala-taşı sahteciliği sayılmamalı."""
+    rng = np.random.default_rng(123)
+    h, w = 480, 410
+    yy, xx = np.mgrid[0:h, 0:w]
+    # Yatay çizgili duvar arka planı (sabıka fotoğrafı duvarı benzeri)
+    bg = np.full((h, w, 3), 215, dtype=np.float32)
+    for y in range(0, h, 14):
+        bg[y : y + 3, :, :] = 120.0
+    bg -= 20.0 * (xx[:, :, None] / w)
+    # Yumuşak geçişli (gerçek kamera lensi gibi) asimetrik ön plan
+    dist = np.sqrt(((xx - (w // 2 + 8)) / 92.0) ** 2 + ((yy - (h // 2 + 20)) / 145.0) ** 2)
+    alpha = np.clip((1.05 - dist) / 0.12, 0.0, 1.0)[:, :, None]
+    fg = np.zeros_like(bg)
+    fg[:, :, 0] = 55 + 95 * (xx / w)
+    fg[:, :, 1] = 50 + 90 * (yy / h)
+    fg[:, :, 2] = 70 + 65 * ((w - xx) / w)
+    for _ in range(45):
+        cx = int(rng.integers(w // 2 - 65, w // 2 + 75))
+        cy = int(rng.integers(h // 2 - 90, h // 2 + 120))
+        r = int(rng.integers(5, 16))
+        col = rng.integers(20, 230, size=3).astype(np.float32)
+        fg[(xx - cx) ** 2 + (yy - cy) ** 2 <= r * r] = col
+    composed = bg * (1.0 - alpha) + fg * alpha + rng.normal(0, 3.5, size=bg.shape)
+    img = _to_loaded(np.clip(composed, 0, 255).astype(np.uint8), "striped_portrait.png")
+
+    res = analyze(img)
+    assert "Temiz" in res.verdict
+    assert res.score == 0.0
+    assert res.overlay is None

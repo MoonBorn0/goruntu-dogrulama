@@ -20,13 +20,13 @@ Test case'ler uygulamayı kullanarak (kara kutu / black-box) yazılmış ve yür
 
 ## White-box Testler (`pytest`)
 
-`pytest -v` çalıştırma sonucu: **28 passed, 3 skipped, 0 failed**.
+`pytest -v` çalıştırma sonucu: **29 passed, 3 skipped, 0 failed**.
 
 | Test | Dosya | Sahibi | Durum |
 |----|----|----|----|
 | `test_supported_formats_load` (JPEG, PNG, GIF, BMP, TIFF, WEBP), `test_animated_gif_first_frame`, `test_rgba_png_converted_to_rgb`, `test_bad_input_raises_friendly_error` (3 durum) | `tests/test_loader.py` | Alperen | PASS (11 test) |
 | `test_every_registered_module_returns_result_without_crashing`, `test_crashing_module_does_not_crash_app` | `tests/test_registry.py` | Alperen | PASS (2 test) |
-| `test_clean_sample_file_is_clean`, `test_copy_move_sample_file_is_flagged`, `test_all_three_algorithms_reported_and_no_surf`, `test_tiny_and_uniform_images_do_not_crash`, `test_large_image_preserves_overlay_dimensions` | `tests/test_forgery_classic.py` | Furkan | PASS (5 test) |
+| `test_clean_sample_file_is_clean`, `test_copy_move_sample_file_is_flagged`, `test_all_three_algorithms_reported_and_no_surf`, `test_tiny_and_uniform_images_do_not_crash`, `test_large_image_preserves_overlay_dimensions`, `test_striped_background_does_not_false_positive` | `tests/test_forgery_classic.py` | Furkan | PASS (6 test) |
 | `test_clean_sample_photo_has_no_ai_tag`, `test_stable_diffusion_sample_png_detected`, `test_comfyui_sample_png_detected`, `test_xmp_and_c2pa_sample_jpg_detected`, `test_exif_software_known_ai_generator`, `test_xmp_digital_source_type_trained_algorithmic_media`, `test_c2pa_signature_without_other_tags`, `test_png_ztxt_and_itxt_compressed_chunks`, `test_jpeg_comment_ai_generator`, `test_corrupt_ztxt_and_minimal_png_do_not_crash` | `tests/test_metadata.py` | Furkan | PASS (10 test) |
 | `test_placeholder` (US3 — Mehmet ekleyecek) | `tests/test_forgery_ai.py` | Mehmet | SKIPPED |
 | `test_placeholder` (US5 — Oğuz ekleyecek) | `tests/test_people.py` | Oğuz | SKIPPED |

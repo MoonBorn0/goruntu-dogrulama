@@ -19,11 +19,16 @@ TITLE = "US2 · Klasik sahtecilik tespiti (ORB/SIFT/AKAZE)"
 MAX_ANALYSIS_SIDE = 1000
 MIN_IMAGE_SIDE = 16
 MIN_CLUSTER_MATCHES = 4
+MIN_SINGLE_ALGO_OVERRIDE = 20
 MIN_AFFINE_INLIERS = 6
 MAX_OVERLAY_LINES_PER_ALGO = 120
 PATCH_HALF = 7          # 15x15 yama doğrulama penceresi
-MIN_PATCH_NCC = 0.82    # Kopyala-taşı yama benzerlik eşiği
-MIN_PATCH_STD = 8.0     # Düz/tek renk yamaları ele
+MIN_PATCH_NCC = 0.84    # Kopyala-taşı yama benzerlik eşiği
+MIN_PATCH_STD = 7.0     # Düz/tek renk yamaları ele
+MIN_STRUCT_EIG = 10.0   # 2B köşe/doku zenginliği alt sınırı (1B çizgileri eler)
+MIN_EIG_RATIO = 0.08    # lambda_min / lambda_max oranı (yatay/dikey şeritleri eler)
+MAX_HESSIAN_EDGE_RATIO = 12.1  # SIFT edgeThreshold=10 eşdeğeri: (r+1)^2 / r
+MAX_PATCH_COLOR_DIFF = 28.0    # Kaynak ve hedef yama arası ort. renk farkı sınırı
 
 ALGO_COLORS: dict[str, tuple[int, int, int]] = {
     "SIFT": (0, 0, 255),      # Kırmızı (BGR)
@@ -85,12 +90,15 @@ class _FallbackAKAZE:
         lyy = cv2.Sobel(diffused, cv2.CV_32F, 0, 2, ksize=3)
         lxy = cv2.Sobel(diffused, cv2.CV_32F, 1, 1, ksize=3)
         det_h = lxx * lyy - lxy * lxy
+        trace_h = lxx + lyy
+        # SIFT tarzı kenar/şerit eleme: 1B çizgilerdeki sahte noktaları eler
+        not_edge = (det_h > 0) & ((trace_h * trace_h) < (MAX_HESSIAN_EDGE_RATIO * det_h))
 
         margin = 14
         dilated = cv2.dilate(det_h, np.ones((7, 7), dtype=np.uint8))
         pos_vals = det_h[margin : h - margin, margin : w - margin]
         thresh = max(float(np.percentile(pos_vals, 90)), 1.0)
-        is_max = (det_h == dilated) & (det_h > thresh)
+        is_max = (det_h == dilated) & (det_h > thresh) & not_edge
         is_max[:margin, :] = False
         is_max[h - margin :, :] = False
         is_max[:, :margin] = False
@@ -134,18 +142,19 @@ def _get_detectors() -> dict[str, object]:
     }
 
 
-def _prepare_gray(bgr: np.ndarray) -> tuple[np.ndarray, float, float]:
-    """Görüntüyü gri tona çevirir ve çok büyükse orantılı olarak küçültür."""
+def _prepare_analysis_images(bgr: np.ndarray) -> tuple[np.ndarray, np.ndarray, float, float]:
+    """Görüntüyü gri tona çevirir ve çok büyükse hem gri hem BGR sürümünü orantılı küçültür."""
     h, w = bgr.shape[:2]
-    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     max_side = max(h, w)
     if max_side <= MAX_ANALYSIS_SIDE:
-        return gray, 1.0, 1.0
+        gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+        return gray, bgr, 1.0, 1.0
     scale = MAX_ANALYSIS_SIDE / float(max_side)
     new_w = max(1, int(round(w * scale)))
     new_h = max(1, int(round(h * scale)))
-    resized = cv2.resize(gray, (new_w, new_h), interpolation=cv2.INTER_AREA)
-    return resized, w / float(new_w), h / float(new_h)
+    resized_bgr = cv2.resize(bgr, (new_w, new_h), interpolation=cv2.INTER_AREA)
+    gray = cv2.cvtColor(resized_bgr, cv2.COLOR_BGR2GRAY)
+    return gray, resized_bgr, w / float(new_w), h / float(new_h)
 
 
 def _effective_thresholds(spec: _AlgoSpec, descriptors: np.ndarray) -> tuple[float, float]:
@@ -221,35 +230,75 @@ def _canonicalize_pair(
     return p1, p2, dx, dy
 
 
+def _has_2d_texture(patch_gray: np.ndarray) -> bool:
+    """Yamanın 1B şerit/kenar değil gerçek 2B doku içerdiğini yapı tensörüyle doğrular."""
+    gx = cv2.Sobel(patch_gray, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(patch_gray, cv2.CV_32F, 0, 1, ksize=3)
+    sxx = float((gx * gx).mean())
+    syy = float((gy * gy).mean())
+    sxy = float((gx * gy).mean())
+    trace = sxx + syy
+    disc = math.sqrt(max(0.0, (sxx - syy) ** 2 + 4.0 * sxy * sxy))
+    eig_max = 0.5 * (trace + disc)
+    eig_min = 0.5 * (trace - disc)
+    if eig_max < 1e-6:
+        return False
+    return eig_min >= MIN_STRUCT_EIG and (eig_min / eig_max) >= MIN_EIG_RATIO
+
+
 def _verify_patch_ncc(
     gray_f: np.ndarray,
+    bgr_f: np.ndarray,
     p1: tuple[float, float],
     p2: tuple[float, float],
 ) -> bool:
-    """İki anahtar nokta çevresindeki 15x15 yamaların normalize çapraz korelasyonunu kontrol eder."""
+    """İki anahtar nokta çevresindeki 15x15 yamaların 2B doku, ±1px hizalı NCC ve renk benzerliğini doğrular."""
     h, w = gray_f.shape[:2]
     x1, y1 = int(round(p1[0])), int(round(p1[1]))
     x2, y2 = int(round(p2[0])), int(round(p2[1]))
     r = PATCH_HALF
-    if not (r <= x1 < w - r and r <= y1 < h - r and r <= x2 < w - r and r <= y2 < h - r):
-        return True  # Sınırda yama kesilemiyorsa yalnızca geometrik tutarlılığa güven
+    search = r + 1  # Yeniden boyutlandırma/JPEG yarım piksel kaymasına tolerans (±1 px)
+    if not (r <= x1 < w - r and r <= y1 < h - r and search <= x2 < w - search and search <= y2 < h - search):
+        return False
 
     patch1 = gray_f[y1 - r : y1 + r + 1, x1 - r : x1 + r + 1]
     patch2 = gray_f[y2 - r : y2 + r + 1, x2 - r : x2 + r + 1]
-    std1 = float(patch1.std())
-    std2 = float(patch2.std())
-    if std1 < MIN_PATCH_STD or std2 < MIN_PATCH_STD:
+    if float(patch1.std()) < MIN_PATCH_STD or float(patch2.std()) < MIN_PATCH_STD:
+        return False
+    if not (_has_2d_texture(patch1) and _has_2d_texture(patch2)):
         return False
 
-    p1_z = patch1 - patch1.mean()
-    p2_z = patch2 - patch2.mean()
-    ncc = float((p1_z * p2_z).mean() / (std1 * std2))
-    return ncc >= MIN_PATCH_NCC
+    win2 = gray_f[y2 - search : y2 + search + 1, x2 - search : x2 + search + 1]
+    ncc = float(cv2.matchTemplate(win2, patch1, cv2.TM_CCOEFF_NORMED).max())
+    if ncc < MIN_PATCH_NCC:
+        return False
+
+    c1 = bgr_f[y1 - r : y1 + r + 1, x1 - r : x1 + r + 1].mean(axis=(0, 1))
+    c2 = bgr_f[y2 - r : y2 + r + 1, x2 - r : x2 + r + 1].mean(axis=(0, 1))
+    if float(np.max(np.abs(c1 - c2))) > MAX_PATCH_COLOR_DIFF:
+        return False
+    return True
+
+
+def _bbox_overlap_ratio(src_pts: np.ndarray, dst_pts: np.ndarray) -> float:
+    """Kaynak ve hedef nokta kümelerinin sınırlayıcı kutu örtüşme oranını döndürür."""
+    sx0, sy0 = float(src_pts[:, 0].min()), float(src_pts[:, 1].min())
+    sx1, sy1 = float(src_pts[:, 0].max()), float(src_pts[:, 1].max())
+    dx0, dy0 = float(dst_pts[:, 0].min()), float(dst_pts[:, 1].min())
+    dx1, dy1 = float(dst_pts[:, 0].max()), float(dst_pts[:, 1].max())
+
+    inter_w = max(0.0, min(sx1, dx1) - max(sx0, dx0))
+    inter_h = max(0.0, min(sy1, dy1) - max(sy0, dy0))
+    inter_area = inter_w * inter_h
+    src_area = max(1.0, (sx1 - sx0) * (sy1 - sy0))
+    dst_area = max(1.0, (dx1 - dx0) * (dy1 - dy0))
+    return inter_area / min(src_area, dst_area)
 
 
 def _cluster_by_shift(
     pairs: list[tuple[tuple[float, float], tuple[float, float]]],
     gray_f: np.ndarray,
+    bgr_f: np.ndarray,
     shift_tol: float,
 ) -> list[tuple[tuple[float, float], tuple[float, float]]]:
     """Zincirleme olmadan sıkı kaydırma vektörü kümeleri + yama benzerliği (NCC) ile kopyala-taşı bulur."""
@@ -280,14 +329,16 @@ def _cluster_by_shift(
         verified = [
             (canonical[int(i)][0], canonical[int(i)][1])
             for i in members
-            if _verify_patch_ncc(gray_f, canonical[int(i)][0], canonical[int(i)][1])
+            if _verify_patch_ncc(gray_f, bgr_f, canonical[int(i)][0], canonical[int(i)][1])
         ]
         if len(verified) < MIN_CLUSTER_MATCHES:
             continue
 
         src_pts = np.array([p[0] for p in verified], dtype=np.float32)
+        dst_pts = np.array([p[1] for p in verified], dtype=np.float32)
         spread = float(np.ptp(src_pts[:, 0]) + np.ptp(src_pts[:, 1]))
-        if spread >= 10.0:
+        # Tekrarlayan periyodik dokular (jaluzi, tuğla, şeritli duvar) yüksek örtüşme üretir; ele
+        if spread >= 10.0 and _bbox_overlap_ratio(src_pts, dst_pts) <= 0.55:
             kept.extend(verified)
 
     return kept
@@ -338,7 +389,13 @@ def _verify_affine_ransac(
         if _verify_patch_ncc_two_images(warped, gray_f, p_dst, p_dst):
             verified.append((p_src, p_dst))
 
-    return verified if len(verified) >= MIN_AFFINE_INLIERS else []
+    if len(verified) < MIN_AFFINE_INLIERS:
+        return []
+    ver_src = np.array([p[0] for p in verified], dtype=np.float32)
+    ver_dst = np.array([p[1] for p in verified], dtype=np.float32)
+    if _bbox_overlap_ratio(ver_src, ver_dst) > 0.55:
+        return []
+    return verified
 
 
 def _verify_patch_ncc_two_images(
@@ -361,6 +418,8 @@ def _verify_patch_ncc_two_images(
     std_b = float(patch_b.std())
     if std_a < MIN_PATCH_STD or std_b < MIN_PATCH_STD:
         return False
+    if not (_has_2d_texture(patch_a) and _has_2d_texture(patch_b)):
+        return False
 
     ncc = float(((patch_a - patch_a.mean()) * (patch_b - patch_b.mean())).mean() / (std_a * std_b))
     return ncc >= MIN_PATCH_NCC
@@ -369,6 +428,7 @@ def _verify_patch_ncc_two_images(
 def _run_algorithm(
     gray: np.ndarray,
     gray_f: np.ndarray,
+    bgr_f: np.ndarray,
     detector: object,
     spec: _AlgoSpec,
     min_spatial_dist: float,
@@ -389,7 +449,7 @@ def _run_algorithm(
         )
 
     candidates = _find_candidate_pairs(keypoints, descriptors, spec, min_spatial_dist)
-    suspicious = _cluster_by_shift(candidates, gray_f, shift_tol)
+    suspicious = _cluster_by_shift(candidates, gray_f, bgr_f, shift_tol)
     if len(suspicious) < MIN_CLUSTER_MATCHES and len(candidates) >= MIN_AFFINE_INLIERS:
         suspicious = _verify_affine_ransac(candidates, gray_f, min_spatial_dist)
 
@@ -490,8 +550,9 @@ def analyze(image: LoadedImage) -> AnalysisResult:
             },
         )
 
-    gray, scale_x, scale_y = _prepare_gray(image.bgr)
+    gray, resized_bgr, scale_x, scale_y = _prepare_analysis_images(image.bgr)
     gray_f = gray.astype(np.float32)
+    bgr_f = resized_bgr.astype(np.float32)
     h, w = gray.shape[:2]
     max_dim = float(max(h, w))
     min_spatial_dist = max(15.0, 0.04 * max_dim)
@@ -503,16 +564,20 @@ def analyze(image: LoadedImage) -> AnalysisResult:
 
     for spec in _ALGO_SPECS:
         summary, pairs = _run_algorithm(
-            gray, gray_f, detectors[spec.name], spec, min_spatial_dist, shift_tol
+            gray, gray_f, bgr_f, detectors[spec.name], spec, min_spatial_dist, shift_tol
         )
         algo_results[spec.name] = summary
         algo_pairs[spec.name] = pairs
 
     flagged_names = [name for name, res in algo_results.items() if res["suphe"]]
     total_suspicious = sum(res["supheli_eslesme"] for res in algo_results.values())
-    score = _compute_confidence(algo_results)
+    max_single_algo = max((res["supheli_eslesme"] for res in algo_results.values()), default=0)
 
-    if flagged_names:
+    # Uzlaşı kuralı: en az 2 algoritma aynı fikirdeyse veya tek algoritma çok güçlü (>=20) iz bulduysa şüphe ver
+    is_forged = len(flagged_names) >= 2 or max_single_algo >= MIN_SINGLE_ALGO_OVERRIDE
+    score = _compute_confidence(algo_results) if is_forged else 0.0
+
+    if is_forged:
         verdict = f"Sahtecilik şüphesi var ({', '.join(flagged_names)} kopyala-taşı izi buldu)"
         overlay = _draw_overlay(image.bgr, algo_pairs, scale_x, scale_y)
     else:
@@ -526,7 +591,7 @@ def analyze(image: LoadedImage) -> AnalysisResult:
         details={
             "algoritmalar": algo_results,
             "toplam_supheli_eslesme": total_suspicious,
-            "suphe_tespit_eden_algoritmalar": flagged_names,
+            "suphe_tespit_eden_algoritmalar": flagged_names if is_forged else [],
         },
         overlay=overlay,
     )
