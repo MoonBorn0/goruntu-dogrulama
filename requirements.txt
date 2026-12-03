@@ -1,0 +1,14 @@
+# Herkesin ihtiyacı baştan eklendi; yeni paket gerekirse PR açıklamasına yaz, Alperen ekler.
+numpy
+pillow
+opencv-python
+streamlit
+pytest
+# US3 (Mehmet)
+torch
+torchvision
+timm
+# US5-US6 (Oğuz)
+ultralytics
+# Labirent RL (Mehmet)
+pygame
