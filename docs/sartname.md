@@ -2,7 +2,6 @@
 
 **Proje:** Görüntü İşleme ile Yaş Tahmini ve Görsel Doğrulama
 **Sürüm:** 1.0 (taslak) · **Tarih:** 3 Aralık 2026
-Sahibi: Alperen
 
 ---
 
