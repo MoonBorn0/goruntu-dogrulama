@@ -37,3 +37,27 @@ def test_rgba_png_converted_to_rgb():
 def test_bad_input_raises_friendly_error(raw):
     with pytest.raises(ImageLoadError):
         load_image(raw)
+
+
+def test_phone_photo_mpo_is_treated_as_jpeg():
+    # Çoğu telefon fotoğrafı Pillow'da "MPO" olarak açılır; aslında JPEG'dir.
+    buf = io.BytesIO()
+    frames = [Image.new("RGB", (20, 10), "red"), Image.new("RGB", (20, 10), "blue")]
+    frames[0].save(buf, format="MPO", save_all=True, append_images=frames[1:])
+    img = load_image(buf.getvalue(), "telefon.jpg")
+    assert img.format == "JPEG"
+
+
+def test_exif_orientation_applied():
+    buf = io.BytesIO()
+    exif = Image.Exif()
+    exif[0x0112] = 6  # 90 derece döndürülmüş çekim
+    Image.new("RGB", (40, 30), "red").save(buf, format="JPEG", exif=exif)
+    img = load_image(buf.getvalue())
+    assert img.pil.size == (30, 40)
+
+
+def test_huge_image_gives_friendly_error(monkeypatch):
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100)  # 2x eşik aşılınca Pillow hata atar
+    with pytest.raises(ImageLoadError):
+        load_image(_bytes("PNG"))
