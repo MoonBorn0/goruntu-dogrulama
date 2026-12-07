@@ -1,4 +1,4 @@
-"""Ortak sözleşme. Sahibi: Alperen. Diğerleri bu dosyayı değiştirmez."""
+"""Ortak sözleşme."""
 from dataclasses import dataclass, field
 
 import numpy as np

@@ -1,7 +1,7 @@
-"""US6 white-box testleri. Sahibi: Oğuz."""
+"""US6 white-box testleri."""
 import pytest
 
 
-@pytest.mark.skip(reason="Oğuz yazacak")
+@pytest.mark.skip(reason="henüz yazılmadı")
 def test_placeholder():
     pass
