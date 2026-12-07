@@ -1,4 +1,5 @@
 # Yazılım Şartnamesi (Sözleşme ve Ekler)
+Sahibi: Alperen
 
 ## 1. Taraflar
 ## 2. Projenin konusu ve kapsamı
