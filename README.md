@@ -13,24 +13,12 @@ pytest
 streamlit run app/main.py
 ```
 
-## Dosya sahipliği: kimse başkasının dosyasına dokunmaz
+## Mimari notları
 
-Her dosyanın tek bir sahibi var. Böylece iki kişi aynı dosyayı değiştirmez ve merge çakışması olmaz.
-Başkasının dosyasında değişiklik gerekiyorsa o kişiye issue açın, kendiniz düzeltmeyin.
-
-| Kişi | Dosyalar / klasörler | Puan |
-|---|---|---|
-| **Alperen** | `app/`, `core/result.py`, `core/loader.py`, `core/registry.py`, `tests/test_loader.py`, `tests/test_registry.py`, `requirements.txt`, `README.md`, `.github/`, `docs/sartname.md`, SonarQube raporu, Test Bird | US1, şartname, task board, UI/UX, SonarQube, Test Bird |
-| **Furkan** | `core/forgery_classic.py`, `core/metadata.py`, `tests/test_forgery_classic.py`, `tests/test_metadata.py`, `tests/data/us2/`, `tests/data/us4/`, `docs/STD.md`, `extras/snake-testleri/` | US2, US4, STD, Snake |
-| **Mehmet** | `core/forgery_ai.py`, `tests/test_forgery_ai.py`, `tests/data/us3/`, `training/`, `extras/labirent-fare-rl/` | US3, Labirent RL |
-| **Oğuz** | `core/people.py`, `core/age.py`, `tests/test_people.py`, `tests/test_age.py`, `tests/data/us5/`, `tests/data/us6/`, `extras/amiral-batti/` | US5, US6, Amiral Battı |
-
-Neden bu dosyalara kimse dokunmak zorunda kalmıyor:
-- **Arayüz** (`app/main.py`) her modülün `AnalysisResult` çıktısını aynı şekilde gösterir; modül sahibi arayüze bir şey eklemez.
+- **Arayüz** (`app/main.py`) her modülün `AnalysisResult` çıktısını aynı şekilde gösterir; yeni modül için arayüze bir şey eklemek gerekmez.
 - **Kayıt** (`core/registry.py`) tüm modülleri baştan listeliyor; hazır olmayan modül "henüz hazır değil" yazar, hata veren modül programı çökertmez.
-- **requirements.txt** gereken paketlerle baştan dolu. Yeni paket gerekiyorsa PR açıklamasına yazın, Alperen ekler.
-- **Model ağırlıkları** her modülün kendi kodunda indirilir; ortak bir indirme betiği yok. `models/` klasörü git'e girmez.
-- **STD dökümanı** Furkan'ın: test case'leri uygulamayı kullanarak yazar. White-box testler herkesin kendi `tests/test_<modul>.py` dosyasında.
+- **Model ağırlıkları** her modülün kendi kodunda indirilir. `models/` klasörü git'e girmez.
+- **White-box testler** her modülün kendi `tests/test_<modul>.py` dosyasında.
 
 ## Modül yazma kuralı
 
