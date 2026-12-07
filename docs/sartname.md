@@ -10,7 +10,7 @@
 | Rol | Taraf |
 |---|---|
 | **İşveren (Müşteri)** | Ders yürütücüsü adına Arş. Gör. Elif (kabul testlerini yapan) |
-| **Yüklenici (Geliştirici ekip)** | Alperen (ekip lideri), Furkan, Mehmet, Oğuz |
+| **Yüklenici (Geliştirici ekip)** | Alperen, Furkan, Mehmet, Oğuz |
 
 ## 2. Sözleşmenin konusu
 
