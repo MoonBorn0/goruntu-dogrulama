@@ -1,6 +1,5 @@
-"""US4 - Dosya yapısında AI etiketi var mı. Sahibi: Furkan.
+"""US4 - Dosya yapısında AI etiketi var mı.
 
-Sadece Furkan bu dosyayı ve tests/test_metadata.py dosyasını değiştirir.
 Model gerekiyorsa bir kez yükleyip önbellekte tut (functools.lru_cache), ağırlıkları
 bu modül kendisi indirir; ağırlık dosyalarını repoya koyma (models/ .gitignore'da).
 """

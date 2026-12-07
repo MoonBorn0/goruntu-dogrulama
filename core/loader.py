@@ -1,4 +1,4 @@
-"""US1 - dosya formatları. Sahibi: Alperen."""
+"""US1 - dosya formatları."""
 import io
 
 import numpy as np

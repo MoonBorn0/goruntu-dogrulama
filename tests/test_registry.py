@@ -1,4 +1,4 @@
-"""Kayıt ve hata yakalama testleri. Sahibi: Alperen."""
+"""Kayıt ve hata yakalama testleri."""
 import io
 import sys
 import types
@@ -16,7 +16,7 @@ def _img():
 
 
 def test_every_registered_module_returns_result_without_crashing():
-    for module_name, title, _ in ANALYSES:
+    for module_name, title in ANALYSES:
         result = run(module_name, title, _img())
         assert result.title == title and result.verdict
 

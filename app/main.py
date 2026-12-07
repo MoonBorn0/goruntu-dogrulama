@@ -1,4 +1,4 @@
-"""Streamlit arayüzü (sunum katmanı). Sahibi: Alperen.
+"""Streamlit arayüzü (sunum katmanı).
 
 Çalıştır:  streamlit run app/main.py
 Arayüz modelleri doğrudan çağırmaz; core.loader ve core.registry üzerinden gider.
@@ -34,7 +34,7 @@ with left:
     st.image(image.pil, caption=f"{image.name} · {image.format} · {image.pil.width}×{image.pil.height}")
 
 with right:
-    for module_name, title, _owner in ANALYSES:
+    for module_name, title in ANALYSES:
         with st.expander(title, expanded=True):
             with st.spinner("Analiz ediliyor..."):
                 result = run(module_name, title, image)

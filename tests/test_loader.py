@@ -1,4 +1,4 @@
-"""US1 white-box testleri. Sahibi: Alperen."""
+"""US1 white-box testleri."""
 import io
 
 import pytest

@@ -1,5 +1,5 @@
 # STD - Yazılım Test Dökümanı
-Sahibi: Furkan. Test case'leri Furkan uygulamayı kullanarak (kara kutu) yazar; white-box testler `tests/` altında her modülün sahibinindir, burada sadece listelenir.
+Test case'leri uygulamayı kullanarak (kara kutu) yazılır; white-box testler `tests/` altındadır, burada sadece listelenir.
 
 | No | Kullanıcı hikâyesi | Ön koşul | Adımlar | Girdi | Beklenen sonuç | Gerçekleşen | Durum |
 |----|----|----|----|----|----|----|----|

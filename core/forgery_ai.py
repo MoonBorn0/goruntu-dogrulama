@@ -1,6 +1,5 @@
-"""US3 - Yapay zekâ ile görüntü sahteciliği tespiti (en az 2 model). Sahibi: Mehmet.
+"""US3 - Yapay zekâ ile görüntü sahteciliği tespiti (en az 2 model).
 
-Sadece Mehmet bu dosyayı ve tests/test_forgery_ai.py dosyasını değiştirir.
 Model gerekiyorsa bir kez yükleyip önbellekte tut (functools.lru_cache), ağırlıkları
 bu modül kendisi indirir; ağırlık dosyalarını repoya koyma (models/ .gitignore'da).
 """
